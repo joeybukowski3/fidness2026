@@ -13,7 +13,7 @@
   // full rest, 30 sec logging/setup per set, and 15 sec to switch sides.
   function activityBudgetMinutes(a) {
     const range = String(a.reps || '').match(/\d+/g);
-    if (!range || a.category === 'Cardio' || a.type === 'cooldown') return a.durationMinutes;
+    if (!range || a.category === 'Cardio' || a.type === 'cooldown' || a.type === 'warmup' || String(a.reps).includes('min')) return a.durationMinutes;
     const reps = Number(range[1] || range[0]);
     const perSide = String(a.reps).includes('/side');
     const workSeconds = String(a.reps).includes('sec') ? reps : reps * 4;
@@ -31,72 +31,71 @@
   const dynamicWarmup = d => s(d,'dynamic-mobility','Dynamic Stretching / Mobility',1,'3-5 min',0,'Bodyweight','Warm-up','Dynamic movements before incline walking.',[],'warmup');
   const inclineWarmup = (d, suffix='incline-warmup') => cardio(d,suffix,'Incline Treadmill Warm-Up',10,'Easy effort, approximately 2.5-3.0 mph at 3-6% incline as tolerated. RPE 3-4.');
   const upperWarmup = d => [dynamicWarmup(d),inclineWarmup(d), {...s(d,'shoulder-mobility','Shoulder Mobility / Warm-Up Sets',1,'Controlled warm-up',0,'Bodyweight / Light Weights','Warm-up','Use light rehearsal sets before working loads.',[],'warmup'), durationMinutes: 3}];
-  const mon = [
-    s('mon','machine-shoulder-press','Machine Shoulder Press',2,'10-12',75,'Machine'),
-    s('mon','reverse-pec-deck','Reverse Pec Deck',2,'12-15',60,'Machine'),
-    s('mon','cable-lateral-raise','Cable Lateral Raise',2,'12-15/side',45,'Cable'),
-    s('mon','cable-curl','Cable Curl',2,'10-15',60,'Cable','Biceps'),
-    s('mon','rope-hammer-curl','Rope Hammer Curl',2,'10-15',60,'Cable','Biceps'),
-    s('mon','rope-triceps-pushdown','Rope Triceps Pressdown',2,'10-15',60,'Cable','Triceps')
-  ];
-  const tue = [
-    s('tue','seated-hamstring-curl','Seated or Lying Hamstring Curl',3,'10-15',75,'Machine','Strength',knee,['Lying Leg Curl']),
-    s('tue','hip-thrust','Smith Hip Thrust or Glute Bridge',3,'8-12',90,'Smith Machine / Floor','Strength',knee,['Glute Bridge']),
-    s('tue','leg-press','Leg Press',3,'10-15',90,'Machine','Strength',`${knee} Substitute a tolerated glute bridge, or skip if neither is comfortable; do not make up painful sets.`,['Glute Bridge']),
-    s('tue','dumbbell-romanian-deadlift','Dumbbell Romanian Deadlift',3,'8-12',90,'Dumbbells'),
-    s('tue','hip-abduction-machine','Hip Abduction Machine',2,'15-20',60,'Machine'),
-    s('tue','machine-calf-raise','Calf Raise',2,'12-20',60,'Machine'),
-    {...core('tue','cable-crunch','Cable Crunch','10-15','Cable'), sets: 2},{...core('tue','pallof-press','Pallof Press','10/side','Cable'), sets: 2}
-  ];
-  const wed = [
-    s('wed','machine-chest-press','Machine Chest Press',3,'8-12',90,'Machine'),s('wed','chest-supported-row','Chest-Supported Row',3,'8-12',90,'Machine / Dumbbells'),
-    s('wed','lat-pulldown','Lat Pulldown',3,'8-12',90,'Machine'),s('wed','incline-dumbbell-press','Incline Dumbbell or Machine Press',3,'10-12',75,'Dumbbells / Machine','Strength','',['Incline Chest Press Machine']),
-    s('wed','cable-lateral-raise','Cable Lateral Raise',3,'12-20',60,'Cable'),s('wed','reverse-pec-deck','Reverse Pec Deck or Face Pull',2,'12-20',60,'Machine / Cable','Strength','',['Face Pull']),
-    s('wed','cable-curl','Cable Curl',3,'10-15',60,'Cable','Biceps'),s('wed','preacher-curl','Preacher Curl',2,'10-12',60,'Machine / EZ Bar','Biceps'),{...core('wed','reverse-crunch','Reverse Crunch','10-15'), sets: 2}
-  ];
-  const mobility = [
-    s('thu','hip-flexor-stretch','Hip Flexor Stretch',2,'30-45 sec/side',15),s('thu','hamstring-stretch','Hamstring Stretch',2,'30-45 sec/side',15),
-    s('thu','figure-four-glute-stretch','Figure-4 Glute Stretch',2,'30-45 sec/side',15),s('thu','90-90-hip-rotations','90/90 Hip Rotations',2,'8/side',15),
-    s('thu','adductor-rock-back','Adductor Rock-Back',2,'8-10/side',15),s('thu','knee-to-wall-ankle-rocks','Knee-to-Wall Ankle Rocks',2,'10/side',15)
-  ].map(a => ({...a,sets:1,type:'mobility',category:'Stretches',targetRir:null,notes:knee,durationMinutes:2.5}));
-  const fri = [
-    s('fri','lat-pulldown','Lat Pulldown or Assisted Pull-Up',3,'8-12',90,'Machine','Strength','',['Assisted Pull-Up']),s('fri','incline-chest-press-machine','Incline Chest Press',3,'8-12',90,'Machine'),
-    s('fri','seated-cable-row','Seated Cable Row',3,'10-12',90,'Cable'),s('fri','machine-shoulder-press','Machine Shoulder Press',2,'8-12',75,'Machine'),
-    s('fri','lateral-raise','Lateral Raise',2,'12-20',60,'Dumbbells / Cable'),
-    s('fri','preacher-curl','Preacher Curl',2,'8-12',60,'Machine / EZ Bar','Biceps'),s('fri','hammer-curl','Hammer Curl',2,'10-15',60,'Dumbbells','Biceps'),s('fri','rope-triceps-pushdown','Rope Pressdown',2,'10-15',60,'Cable','Triceps'),
-    s('fri','leg-press','Leg Press (Light)',2,'12-15',90,'Machine','Light lower',`Light frequency work, keep 3 RIR. ${knee}`),s('fri','seated-hamstring-curl','Hamstring Curl',2,'12-15',60,'Machine','Light lower',`Light frequency work, keep 2-3 RIR. ${knee}`)
-  ];
-  function phase(day,id,title,startTime,endTime,activities) { return {id:`wls-${day}-${id}`,title,startTime,endTime,activities}; }
-  function mission(day,name,startTime,phases) {
-    return {id:`wls-mission-${day.toLowerCase()}`,weekday:day,name,startTime,endTime:'06:00',showClockTimes:false,required:true,location:'Gym',locationType:'gym',focus:[name],pillars:['strength','core','mobility','cardio'],goalIds:['goal-weight-loss','goal-biceps','goal-core','goal-mobility'],description:'From near 210 lb toward staying below 200 lb while preserving/building muscle.',progressTarget:progression,safetyNote:knee,phases};
-  }
-  // Phase clock fields are retained for compatibility; this program displays ordered activities without clock times.
-  const missions = {
-    Monday: mission('Monday','Light Upper + Arms + Conditioning','05:00',[
-      phase('mon','warmup','Stretch + Incline Warm-Up','05:00','05:16',[dynamicWarmup('mon'),inclineWarmup('mon'),{...s('mon','shoulder-mobility','Shoulder Press Warm-Up Sets',1,'Controlled warm-up',0,'Machine','Warm-up','Rehearse movement before working sets.',[],'warmup'),durationMinutes:2}]),
-      phase('mon','strength','Light Upper + Arms','05:16','05:49',mon),
-      phase('mon','conditioning','Optional Conditioning','05:49','06:00',[cardio('mon','conditioning','Bike or Incline Walk',11,'Easy to moderate, RPE 5-6; shorten if lifting needs more time.')])]),
-    Tuesday: mission('Tuesday','Knee-Friendly Lower Body + Core','04:30',[
-      phase('tue','warmup','Stretch + Incline Warm-Up','04:30','04:47',[...[[ 'glute-bridge','Glute Bridge','12'],['bodyweight-hip-hinge','Bodyweight Hip Hinge','10'],['leg-swings','Leg Swings','10/side'],['ankle-rocks','Ankle Rocks','10/side']].map(([id,title,reps]) => s('tue',id,title,1,reps,0,'Bodyweight','Warm-up',knee,[],'warmup')),inclineWarmup('tue')]),
-      phase('tue','strength','Lower Body + Core','04:47','05:50',tue),
-      phase('tue','conditioning','Optional Bike Finish','05:50','06:00',[cardio('tue','conditioning','Stationary Bike',10,'Easy to moderate; prioritize quality lifting when time is short.')])]),
-    Wednesday: mission('Wednesday','Upper Body A + Biceps','04:30',[
-      phase('wed','warmup','Stretch + Incline Warm-Up','04:30','04:49',upperWarmup('wed')),
-      phase('wed','strength','Upper Body + Biceps + Core','04:49','05:53',wed),
-      phase('wed','conditioning','Optional Conditioning','05:53','06:00',[cardio('wed','conditioning','Bike or Incline Walk',7,'Easy to moderate, RPE 5-6; optional when time is short.')])]),
-    Thursday: mission('Thursday','Conditioning + Mobility + Core','04:30',[
-      phase('thu','warmup','Stretch + Incline Warm-Up','04:30','04:45',[dynamicWarmup('thu'),inclineWarmup('thu')]),
-      phase('thu','conditioning','Steady Conditioning','04:45','05:25',[cardio('thu','steady-bike','Steady Bike or Incline Walk',35,'Moderate effort, RPE 5-6.'),cardio('thu','cooldown-bike','Easy Bike Cooldown',5,'Easy effort.')]),
-      phase('thu','mobility','Hip and Lower-Body Mobility','05:25','05:39',mobility),
-      phase('thu','core','Core Control','05:39','05:55',[core('thu','side-plank','Side Plank','25-40 sec/side'),core('thu','bird-dog','Bird Dog','8/side')].map(a=>({...a,sets:2}))),
-      phase('thu','finish','Easy Finish','05:55','06:00',[{...s('thu','easy-stretching','Easy Walking / Stretching',1,'Easy movement',0,'Bodyweight','Stretches',knee,[],'cooldown'),durationMinutes:5}])]),
-    Friday: mission('Friday','Upper Body B + Arms + Light Lower','04:30',[
-      phase('fri','warmup','Stretch + Incline Warm-Up','04:30','04:49',upperWarmup('fri')),
-      phase('fri','strength','Upper Body + Arms + Light Lower','04:49','05:54',fri),
-      phase('fri','conditioning','Optional Conditioning','05:54','06:00',[cardio('fri','conditioning','Bike or Incline Walk',6,'Easy to moderate; optional when time is short.')])])
+
+  const lift=(d,id,title,sets,reps,rest,equipment='Machine',category='Strength',notes='',subs=[])=>s(d,id,title,sets,reps,rest,equipment,category,notes,subs);
+  const mob=(d,id,title,sets,reps)=>({...s(d,id,title,sets,reps,15,'Bodyweight','Stretches',knee,[],'mobility'),durationMinutes:2.5});
+  const warm=(d,distance,minutes,heavy=true)=>[dynamicWarmup(d),{...inclineWarmup(d),durationMinutes:minutes,notes:'Default '+distance+' mile; choose 0.25, 0.5 or 1 mile. Easy 2.5–3.2 mph, 3–6% incline as tolerated. Bike if knee irritated. For a full mile skip optional finisher or shorten other cardio.',distanceOptions:[0.25,0.5,1],defaultDistance:distance,metrics:['time','speed','incline','distance']},...(heavy?[{...s(d,'specific-warmup','Exercise-Specific Warm-Up Sets',1,'1–3 progressively heavier sets',0,'Light Weights','Warm-up','Rehearse first major lift.',[],'warmup'),durationMinutes:5}]:[])];
+  const finish=(d,minutes)=>({...cardio(d,'conditioning','Bike or Incline Walk',minutes,'Optional; skip first if time is short or after a full-mile warm-up.'),required:false});
+  const cool=(d,items)=>items.map(([id,title,reps])=>mob(d,id,title,1,reps));
+  const mon=[
+    lift('mon','machine-chest-press','Hammer Strength Chest Press',3,'8-12',120,'Machine','Strength','',['Machine Chest Press']),
+    lift('mon','incline-dumbbell-press','Incline Dumbbell Press',3,'8-12',120,'Dumbbells'),
+    lift('mon','machine-shoulder-press','Machine Shoulder Press',2,'8-12',90),
+    lift('mon','cable-lateral-raise','Cable Lateral Raise',3,'12-20',60,'Cable'),
+    lift('mon','rope-triceps-pushdown','Rope Triceps Pressdown',3,'10-15',60,'Cable','Triceps'),
+    lift('mon','overhead-cable-triceps-extension','Overhead Cable Triceps Extension',2,'10-15',60,'Cable','Triceps'),
+    lift('mon','cable-crunch','Cable Crunch',3,'10-15',60,'Cable','Core')];
+  const tue=[
+    lift('tue','leg-press','Leg Press',3,'10-15',120,'Machine','Strength',knee+' Substitute glute bridge or skip if painful.'),
+    lift('tue','dumbbell-romanian-deadlift','Dumbbell Romanian Deadlift',3,'8-12',90,'Dumbbells'),
+    lift('tue','seated-hamstring-curl','Seated Hamstring Curl',3,'10-15',75,'Machine','Strength',knee,['Lying Leg Curl']),
+    lift('tue','hip-thrust','Smith Machine Hip Thrust',2,'10-12',90,'Smith Machine','Strength',knee,['Glute Bridge']),
+    lift('tue','low-step-up','Low Supported Step-Up',2,'8-10/side',60,'Low Step','Strength','Start bodyweight, low platform, supported, slow descent. '+knee,['Terminal Knee Extension','Supported Single-Leg Balance']),
+    lift('tue','machine-calf-raise','Standing or Machine Calf Raise',3,'12-20',60),
+    lift('tue','pallof-press','Pallof Press',2,'10-12/side',45,'Cable','Core'),
+    lift('tue','dead-bug','Dead Bug',2,'8-10/side',45,'Bodyweight','Core')];
+  const wed=[
+    lift('wed','lat-pulldown','Lat Pulldown',3,'8-12',120),
+    lift('wed','chest-supported-row','Hammer Strength Chest-Supported Row',3,'8-12',90,'Machine','Strength','',['Chest-Supported Row']),
+    lift('wed','seated-cable-row','Seated Cable Row',2,'10-12',75,'Cable'),
+    lift('wed','face-pull','Cable Face Pull',2,'12-20',60,'Cable'),
+    lift('wed','bayesian-cable-curl','Bayesian Cable Curl',3,'10-15/side',60,'Cable','Biceps','Keep upper arm slightly behind torso.',['Incline Dumbbell Curl']),
+    lift('wed','preacher-curl','Preacher Curl',2,'10-12',60,'Machine / EZ Bar','Biceps'),
+    lift('wed','rope-hammer-curl','Rope Hammer Curl',2,'10-15',60,'Cable','Biceps'),
+    lift('wed','reverse-crunch','Reverse Crunch',2,'12-15',45,'Bodyweight','Core')];
+  const mobility=[
+    ['90-90-hip-rotations','90/90 Hip Rotations',2,'8/side'],['hip-flexor-stretch','Hip Flexor Stretch',2,'45 sec/side'],['active-hamstring-stretch','Active Hamstring Stretch',2,'10/side'],['figure-four-glute-stretch','Figure-4 Glute Stretch',2,'45 sec/side'],['adductor-rock-back','Adductor Rock-Back',2,'8-10/side'],['knee-to-wall-ankle-rocks','Knee-to-Wall Ankle Rocks',2,'10/side'],['thoracic-open-books','Thoracic Open Books',2,'8/side'],['wall-slides','Wall Slides',2,'10'],['cat-cow','Cat-Cow',1,'10']].map(x=>mob('thu',...x));
+  const fri=[
+    lift('fri','incline-chest-press-machine','Incline Machine Chest Press',3,'8-12',120),
+    lift('fri','lat-pulldown','Assisted Pull-Up or Lat Pulldown',3,'8-12',90,'Machine','Strength','',['Lat Pulldown']),
+    lift('fri','cable-chest-fly','Cable Chest Fly',2,'12-15',60,'Cable'),
+    lift('fri','lateral-raise','Dumbbell or Cable Lateral Raise',2,'12-20',60,'Dumbbells / Cable'),
+    lift('fri','reverse-pec-deck','Reverse Pec Deck',2,'12-15',60),
+    lift('fri','preacher-curl','Preacher Curl',2,'8-12',60,'Machine / EZ Bar','Biceps'),
+    lift('fri','hammer-curl','Dumbbell Hammer Curl',2,'10-15',60,'Dumbbells','Biceps'),
+    lift('fri','machine-dip','Machine Dip or Close-Grip Press',3,'8-12',90,'Machine','Triceps','Use shoulder-tolerated range.',['Close-Grip Press']),
+    lift('fri','leg-press','Light Leg Press',2,'12-15',90,'Machine','Light lower',knee+' Keep 3 RIR.'),
+    lift('fri','seated-hamstring-curl','Hamstring Curl',2,'12-15',60,'Machine','Light lower',knee+' Keep 3 RIR.')];
+  function phase(day,id,title,startTime,endTime,activities){return {id:'wls-'+day+'-'+id,title,startTime,endTime,activities};}
+  function mission(day,name,blocks,required=true){const d=day.slice(0,3).toLowerCase();return {id:'wls-mission-'+day.toLowerCase(),weekday:day,name,startTime:required?'04:30':null,endTime:required?'06:00':null,showClockTimes:false,required,location:'Gold’s Gym',locationType:'gym',focus:[name],pillars:['strength','core','mobility','cardio'],goalIds:['goal-weight-loss','goal-biceps','goal-core','goal-mobility'],description:'Maintain 195–200 lb while improving muscle definition, chest, arms, core and mobility.',progressTarget:progression,safetyNote:knee,phases:blocks.map(([id,title,activities])=>phase(d,id,title,'04:30','06:00',required?activities:activities.map(a=>({...a,required:false})) ))};}
+  const breathing=d=>({...mob(d,'breathing','Relaxed Diaphragmatic Breathing',1,'3 min'),type:'cooldown',durationMinutes:3});
+  const missions={
+    Monday:mission('Monday','Push + Triceps + Abs',[
+      ['warmup','Stretch + Incline Warm-Up',warm('mon',0.5,10)],['strength','Push + Core',mon],['mobility','Cooldown',cool('mon',[['chest-stretch','Doorway Chest Stretch','30 sec/side'],['triceps-stretch','Overhead Triceps Stretch','30 sec/side'],['wall-slides','Wall Slides','10'],['thoracic-rotations','Thoracic Rotations','8/side']])],['conditioning','Optional Conditioning',[finish('mon',8)]]]),
+    Tuesday:mission('Tuesday','Lower Body + Knee Stability + Core',[
+      ['warmup','Stretch + Incline Warm-Up',[...warm('tue',0.25,6,false).slice(0,1),...['Glute Bridge','Hip Hinge','Ankle Rocks'].map((t,i)=>s('tue','lower-warmup-'+i,t,1,'10',0,'Bodyweight','Warm-up',knee,[],'warmup')),...warm('tue',0.25,6).slice(1)]],['strength','Lower Body + Core',tue],['mobility','Lower-Body Cooldown',cool('tue',[['hip-flexor-stretch','Standing Hip Flexor Stretch','45 sec/side'],['hamstring-stretch','Hamstring Stretch','45 sec/side'],['figure-four-glute-stretch','Figure-4 Glute Stretch','45 sec/side'],['calf-stretch','Standing Calf Stretch','30 sec/side']])],['conditioning','Optional Bike',[{...finish('tue',5),title:'Stationary Bike'}]]]),
+    Wednesday:mission('Wednesday','Pull + Biceps + Abs',[
+      ['warmup','Stretch + Incline Warm-Up',warm('wed',0.5,10)],['strength','Pull + Core',wed],['mobility','Cooldown',cool('wed',[['lat-stretch','Lat Stretch','45 sec/side'],['biceps-stretch','Standing Biceps Stretch','30 sec/side'],['thoracic-open-books','Thoracic Open Books','8/side']])],['conditioning','Optional Conditioning',[finish('wed',10)]]]),
+    Thursday:mission('Thursday','Mobility + Conditioning + Functional Core',[
+      ['warmup','Stretch + Incline Warm-Up',warm('thu',1,20,false)],['conditioning','Steady Conditioning',[cardio('thu','steady-bike','Stationary or Recumbent Bike',15,'Conversational pace RPE 4–6; shorten if mobility needs more time.')]],['mobility','Full-Body Mobility',mobility],['core','Core Stability',[lift('thu','side-plank','Side Plank',2,'30-45 sec/side',45,'Bodyweight','Core'),lift('thu','bird-dog','Bird Dog',2,'10/side',45,'Bodyweight','Core'),lift('thu','suitcase-carry','Suitcase Carry',2,'30-45 sec/side',45,'Dumbbells','Core')]],['finish','Cooldown',[breathing('thu')]]]),
+    Friday:mission('Friday','Upper Body + Arms + Light Lower',[
+      ['warmup','Stretch + Incline Warm-Up',warm('fri',0.5,10)],['strength','Upper + Arms + Light Lower',fri],['mobility','Cooldown',cool('fri',[['chest-stretch','Doorway Chest Stretch','30 sec/side'],['hamstring-stretch','Hamstring Stretch','30 sec/side'],['hip-flexor-stretch','Hip Flexor Stretch','30 sec/side']])],['conditioning','Optional Conditioning',[finish('fri',5)]]]),
+    Saturday:mission('Saturday','Optional Accessory Strength + Conditioning',[
+      ['warmup','Stretch + Incline Warm-Up',warm('sat',0.5,10,false)],['strength','Optional Accessories',[lift('sat','dumbbell-curl','Light Dumbbell Curl',2,'12-15',60,'Dumbbells','Biceps','Keep 3–4 RIR; skip if arms sore.'),lift('sat','rope-triceps-pushdown','Rope Triceps Pressdown',2,'12-15',60,'Cable','Triceps','Keep 3–4 RIR; skip if arms sore.'),lift('sat','farmers-carry','Farmer’s Carry',3,'30-45 sec',60,'Dumbbells'),lift('sat','machine-calf-raise','Standing Calf Raise',2,'15-20',45)]],['conditioning','Easy Bike',[cardio('sat','conditioning','Stationary Bike',10,'Easy pace.')]],['mobility','Stretch',[{...mob('sat','full-body-stretch','Full-Body Stretch',1,'5 min'),type:'cooldown',durationMinutes:5}]]],false),
+    Sunday:mission('Sunday','Optional Core + Flexibility + Mobility',[
+      ['warmup','Stretch + Incline Warm-Up',warm('sun',0.5,10,false)],['core','Easy Core',[lift('sun','dead-bug','Dead Bug',2,'10/side',30,'Bodyweight','Core'),lift('sun','bird-dog','Bird Dog',2,'10/side',30,'Bodyweight','Core'),lift('sun','side-plank','Side Plank',2,'30 sec/side',30,'Bodyweight','Core'),lift('sun','pallof-press','Pallof Press',2,'10/side',30,'Cable','Core')]],['mobility','Mobility Circuit', [['90-90-hip-rotations','90/90 Hip Rotations',2,'8/side'],['hip-flexor-stretch','Hip Flexor Stretch',2,'30 sec/side'],['hamstring-stretch','Hamstring Stretch',2,'30 sec/side'],['figure-four-glute-stretch','Figure-4 Glute Stretch',2,'30 sec/side'],['thoracic-open-books','Thoracic Open Books',1,'10/side'],['knee-to-wall-ankle-rocks','Knee-to-Wall Ankle Rocks',1,'10/side'],['butterfly-stretch','Seated Butterfly Stretch',1,'60 sec']].map(x=>mob('sun',...x))],['finish','Cooldown',[breathing('sun')]]],false)
   };
-  ['Saturday','Sunday'].forEach(day => { missions[day] = {id:`wls-mission-${day.toLowerCase()}`,weekday:day,name:'Optional Recovery or Rest',required:false,focus:['Recovery'],phases:[]}; });
-  const PROGRAM = {id:PROGRAM_ID,name:'Weight Loss + Strength',type:'ongoing',ongoing:true,reviewIntervalWeeks:6,requiredWeekdays:weekdays,missions,goals:[{id:'goal-weight-loss',name:'Stay below 200 lb while preserving/building muscle'},{id:'goal-biceps',name:'Biceps hypertrophy'},{id:'goal-core',name:'Core strength'},{id:'goal-mobility',name:'Hip and lower-body mobility'}]};
+  const PROGRAM = {id:PROGRAM_ID,name:'Body Recomposition + Strength & Mobility',type:'ongoing',ongoing:true,reviewIntervalWeeks:6,requiredWeekdays:weekdays,missions,goals:[{id:'goal-weight-loss',name:'Maintain 195–200 lb while improving body composition'},{id:'goal-biceps',name:'Chest, biceps and triceps development'},{id:'goal-core',name:'Core strength'},{id:'goal-mobility',name:'Full-body flexibility and mobility'}]};
   function getMission(day,week=1) {
     if (!missions[day]) return null;
     const value = JSON.parse(JSON.stringify(missions[day]));
@@ -104,7 +103,9 @@
     value.phases.forEach(p => p.activities.forEach(a => {
       if (a.type !== 'strength') return;
       if (value.cycleWeek===6) { a.sets=Math.max(1,Math.round(a.sets*2/3)); a.targetRir={default:'3-4'}; a.notes+=' Deload/review: reduce load approximately 10-15% where appropriate; review knee tolerance, recovery and progress before repeating.'; }
-      else if (day!=='Monday' && day!=='Thursday' && a.category!=='Light lower' && a.category!=='Core') a.targetRir=value.cycleWeek<=2?{default:'2-3'}:value.cycleWeek<=4?{default:2,final:'1-2'}:{default:'1-2'};
+      else if (day!=='Thursday' && day!=='Saturday' && day!=='Sunday' && a.category!=='Light lower' && a.category!=='Core') a.targetRir=value.cycleWeek<=2?{default:'2-3'}:value.cycleWeek<=4?{default:2,final:'1-2'}:{default:'1-2'};
+      if(day==='Saturday'||day==='Sunday') a.targetRir={default:'3-4'};
+      if(a.category==='Light lower') a.targetRir={default:'3'};
       a.notes+=` ${progression}`;
     }));
     if (value.cycleWeek===6) value.phases.forEach(p => p.activities.filter(a => a.category==='Cardio').forEach(a => { a.notes+=' Deload: keep effort easy/moderate.'; }));
@@ -113,7 +114,7 @@
   }
   function toLegacyWorkout(day,week=1) {
     const m=getMission(day,week); if(!m)return [];
-    return m.phases.flatMap(p=>p.activities.map(a=>({id:a.id,activityId:a.id,exerciseId:a.exerciseId,activityType:a.type,phaseId:p.id,phase:p.id.endsWith('-warmup')?'Pre-Workout Stretch':'Main Workout',exercise:a.title,sets:String(a.sets||1),reps:a.reps||`${a.durationMinutes} min`,rest:a.restSeconds||0,tempo:a.tempo||'Steady',notes:a.notes+((a.substitutions||[]).length?' SUB: '+a.substitutions.join(' or '):''),equipment:a.equipment,category:a.category,targetRir:a.targetRir||null,required:a.required!==false,budgetMinutes:a.durationMinutes})));
+    return m.phases.flatMap(p=>p.activities.map(a=>({id:a.id,activityId:a.id,exerciseId:a.exerciseId,activityType:a.type,phaseId:p.id,phase:p.id.endsWith('-warmup')?'Pre-Workout Stretch':'Main Workout',exercise:a.title,sets:String(a.sets||1),reps:a.distanceOptions? '0.25 / 0.5 / 1 mile (default '+a.defaultDistance+' mi)':a.reps||`${a.durationMinutes} min`,rest:a.restSeconds||0,tempo:a.tempo||'Steady',notes:a.notes+((a.substitutions||[]).length?' SUB: '+a.substitutions.join(' or '):''),equipment:a.equipment,category:a.category,targetRir:a.targetRir||null,required:a.required!==false,budgetMinutes:a.durationMinutes})));
   }
   return {PROGRAM_ID,REVIEW_INTERVAL_WEEKS,PROGRAM,getMission,toLegacyWorkout};
 });
