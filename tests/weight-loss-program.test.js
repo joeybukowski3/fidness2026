@@ -26,7 +26,7 @@ test('all prescribed weekdays have stable activities, targets and knee-tolerant 
   const seen = new Set();
   for (const day of weightLoss.PROGRAM.requiredWeekdays) {
     const m = weightLoss.getMission(day);
-    assert.equal(m.startTime, day === 'Monday' ? '05:00' : '04:30');
+    assert.equal(m.startTime, '04:30');
     assert.equal(m.endTime, '06:00');
     assert.equal(m.fasting, undefined);
     const rows = weightLoss.toLegacyWorkout(day);
@@ -43,9 +43,9 @@ test('all prescribed weekdays have stable activities, targets and knee-tolerant 
     assert.match(html, new RegExp(m.name.replace(/\+/g,'\\+')));
     assert.match(html, /No fasting requirement/);
   }
-  assert.equal(weightLoss.toLegacyWorkout('Monday').filter(a=>a.activityType==='strength').length,6);
+  assert.equal(weightLoss.toLegacyWorkout('Monday').filter(a=>a.activityType==='strength').length,7);
   assert.equal(weightLoss.toLegacyWorkout('Tuesday').filter(a=>a.activityType==='strength').length,8);
-  assert.equal(weightLoss.toLegacyWorkout('Wednesday').filter(a=>a.activityType==='strength').length,9);
+  assert.equal(weightLoss.toLegacyWorkout('Wednesday').filter(a=>a.activityType==='strength').length,8);
   assert.equal(weightLoss.toLegacyWorkout('Friday').filter(a=>a.activityType==='strength').length,10);
 });
 test('review/deload repeats indefinitely without changing IDs or base definitions', () => {
@@ -60,7 +60,7 @@ test('review/deload repeats indefinitely without changing IDs or base definition
     assert.deepEqual(weightLoss.toLegacyWorkout(day,7),normal);
     assert.deepEqual(weightLoss.toLegacyWorkout(day,12),deload);
   }
-  assert.equal(weightLoss.getMission('Monday',5).phases[1].activities[0].targetRir.default,'2-3');
+  assert.equal(weightLoss.getMission('Monday',5).phases[1].activities[0].targetRir.default,'1-2');
   assert.equal(weightLoss.getMission('Wednesday',4).phases[1].activities[0].targetRir.final,'1-2');
   assert.match(weightLoss.toLegacyWorkout('Tuesday').find(a=>a.exerciseId==='leg-press').notes,/skip/);
 });
@@ -86,8 +86,8 @@ test('cardio logger persists compatible fields with identity and leaves strength
 
 test('optimized schedule keeps incline warm-up after mobility and preserves daily strength targets', () => {
   const expected = {
-    Monday: {'cable-curl':2},
-    Tuesday: {'leg-press':3,'cable-crunch':2,'pallof-press':2},
+    Monday: {'machine-chest-press':3,'overhead-cable-triceps-extension':2,'cable-crunch':3},
+    Tuesday: {'leg-press':3,'dead-bug':2,'pallof-press':2,'low-step-up':2},
     Wednesday: {'reverse-crunch':2},
     Friday: {'preacher-curl':2,'leg-press':2}
   };
@@ -105,7 +105,12 @@ test('optimized schedule keeps incline warm-up after mobility and preserves dail
     assert.doesNotMatch(html,/mission-phase-time/);
     assert.match(html,/Flexible workout/);
   }
-  assert.ok(!weightLoss.toLegacyWorkout('Tuesday').some(a=>a.exerciseId==='dead-bug'));
+  assert.ok(weightLoss.toLegacyWorkout('Tuesday').some(a=>a.exerciseId==='dead-bug'));
   assert.ok(!weightLoss.toLegacyWorkout('Thursday').some(a=>['pallof-press','dead-bug'].includes(a.exerciseId)));
   assert.ok(!weightLoss.toLegacyWorkout('Friday').some(a=>a.exerciseId==='hip-abduction-machine'));
+});
+
+test('recomposition weekend missions are optional and warm-ups offer distance choices',()=>{
+ for(const day of ['Saturday','Sunday']){const m=weightLoss.getMission(day);assert.equal(m.required,false);assert.ok(m.phases.length>0);assert.ok(m.phases.flatMap(p=>p.activities).every(a=>a.required===false));}
+ for(const day of weightLoss.PROGRAM.requiredWeekdays){const a=weightLoss.getMission(day).phases.flatMap(p=>p.activities).find(a=>a.title==='Incline Treadmill Warm-Up');assert.deepEqual(a.distanceOptions,[0.25,0.5,1]);assert.ok([0.25,0.5,1].includes(a.defaultDistance));}
 });
