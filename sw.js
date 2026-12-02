@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pro-trainer-elite-v17-weight-loss-strength-timing';
+const CACHE_NAME = 'pro-trainer-elite-v18-clean-workout-sessions';
 const ASSETS = [
   './',
   './index.html',
