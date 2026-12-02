@@ -21,7 +21,7 @@ if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(regs => Promise.all(regs.map(reg => reg.unregister()))),
       caches.keys().then(keys => Promise.all(keys.map(key => caches.delete(key))))
     ]).finally(() => {
-      navigator.serviceWorker.register('./sw.js?v=6').then(reg => {
+      navigator.serviceWorker.register('./sw.js?v=7').then(reg => {
         console.log('SW Registered!', reg);
       }).catch(err => {
         console.log('SW Reg Failed:', err);
@@ -664,7 +664,7 @@ body{padding-bottom:104px}
 <script src="js/mission-records.js?v=2"></script>
 <script src="js/mission-dashboard.js?v=3"></script>
 <script>
-const APP_VERSION = 'v2026.09.17-weight-loss-strength-timing';
+const APP_VERSION = 'v2026.12.02-clean-workout-sessions';
 // ============ WORKOUT DATA ============
 const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday','Weight Log'];
 const WORKOUTS = {
@@ -1349,13 +1349,29 @@ let state = migrateRuntimeState(FidnessStateSchema.safeParseState(localStorage.g
     localStorage.removeItem('wt_sync_key');
     updateSyncUI();
   }
-  function getKey(day, idx, programId = getActiveProgramId()) { return `w${state.week}_${programId}_${day}_${idx}`; }
-  function getLegacyKey(day, idx) { return `w${state.week}_${day}_${idx}`; }
+  // Session state is separate from historical logs. Never fall back to positional
+  // keys from older versions: they may represent another date or exercise.
+  function getWorkoutSessionPrefix(programId = getActiveProgramId()) {
+    const epoch = state.workoutSessionEpochs?.[programId] || 'initial';
+    return `session-v2:${encodeURIComponent(programId)}:${encodeURIComponent(epoch)}:w${state.week}:`;
+  }
+  function getKey(day, idx, programId = getActiveProgramId()) {
+    const ex = getExerciseForDayIndex(day, idx, programId, state.week);
+    const identity = ex?.activityId || ex?.id || ex?.exerciseId || ex?.exercise || String(idx);
+    return getWorkoutSessionPrefix(programId) + getViewDateISO(day, programId) + ':' + encodeURIComponent(day) + ':' + encodeURIComponent(identity) + (ex?.activityId || ex?.id ? '' : ':' + idx);
+  }
+  function beginFreshWorkoutSession(programId = getActiveProgramId()) {
+    state.workoutSessionEpochs = state.workoutSessionEpochs || {};
+    state.workoutSessionEpochs[programId] = new Date().toISOString();
+    state.ui.phaseCollapsed = {};
+    state.ui.completedCelebrations = {};
+    showCompletedOverride = false;
+  }
   function isCurrentWorkoutDay(day) {
     return day === getActiveEditableWorkoutDay();
   }
   function getExState(day, idx) {
-    return state.data[getKey(day, idx)] || (getActiveProgramId() === 'joey-12wk-knee-safe' ? state.data[getLegacyKey(day, idx)] : null) || { done: false, weight: '', reps: '', collapsed: true, exercise: '', swapped: false };
+    return state.data[getKey(day, idx)] || { done: false, weight: '', reps: '', collapsed: true, exercise: '', swapped: false };
   }
   function setExState(day, idx, val) {
     state.data[getKey(day, idx)] = val;
@@ -1892,10 +1908,9 @@ function scheduleDailyReset() {
     scheduleDailyReset();
   }, delay);
 }
-function getViewDateISO(day) {
+function getViewDateISO(day, programId = getActiveProgramId()) {
   const dayIndex = WEEK_DAYS.indexOf(day);
   if (dayIndex < 0) return formatLocalISO(new Date());
-  const programId = getActiveProgramId();
   const startISO = getProgramStartISO(programId);
   if (startISO) {
     const start = parseLocalISO(startISO);
@@ -2706,7 +2721,8 @@ function startProgram() {
 
 function restartProgram() {
   const programId = getActiveProgramId();
-  if (!confirm('Restart this program from today?')) return;
+  if (!confirm('Restart this program with a clean workout slate? Your logged history and personal records will be retained.')) return;
+  beginFreshWorkoutSession(programId);
   setProgramStartISO(programId, getProgramAnchorISO());
   state.activeWorkoutTab = 'pre';
   activeWorkoutTab = 'pre';
@@ -3116,12 +3132,14 @@ function setWeek(w) {
 }
 function toggleDark() { state.dark = !state.dark; document.body.classList.toggle('dark'); save(); document.getElementById('darkToggle').innerHTML = state.dark ? '&#9728;' : '&#9790;'; }
 function resetWeek() {
-  const scopedPrefix = `w${state.week}_${getActiveProgramId()}_`;
-  const legacyPrefix = `w${state.week}_`;
+  if (!confirm('Reset this week’s workout checkmarks and in-progress entries? Logged history will be retained.')) return;
+  const scopedPrefix = getWorkoutSessionPrefix();
   Object.keys(state.data).forEach(k => {
     if (k.startsWith(scopedPrefix)) delete state.data[k];
-    else if (getActiveProgramId() === 'golf-6week' && k.startsWith(legacyPrefix) && !k.startsWith(`w${state.week}_${getActiveProgramId()}_`)) delete state.data[k];
   });
+  state.ui.phaseCollapsed = {};
+  state.ui.completedCelebrations = {};
+  showCompletedOverride = false;
   save();
   renderTabs();
   renderDay(state.day);
