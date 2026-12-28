@@ -21,7 +21,7 @@ if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(regs => Promise.all(regs.map(reg => reg.unregister()))),
       caches.keys().then(keys => Promise.all(keys.map(key => caches.delete(key))))
     ]).finally(() => {
-      navigator.serviceWorker.register('./sw.js?v=8').then(reg => {
+      navigator.serviceWorker.register('./sw.js?v=9').then(reg => {
         console.log('SW Registered!', reg);
       }).catch(err => {
         console.log('SW Reg Failed:', err);
@@ -665,9 +665,9 @@ body{padding-bottom:104px}
 <script src="js/program-data.js?v=11"></script>
 <script src="js/mission-records.js?v=2"></script>
 <script src="js/mission-dashboard.js?v=3"></script>
-<script src="js/movement-photos.js?v=1"></script>
+<script src="js/movement-photos.js?v=2"></script>
 <script>
-const APP_VERSION = 'v2026.12.28-movement-photos';
+const APP_VERSION = 'v2026.12.28-movement-photos-complete';
 // ============ WORKOUT DATA ============
 const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday','Weight Log'];
 const WORKOUTS = {

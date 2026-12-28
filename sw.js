@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pro-trainer-elite-v19-movement-photos';
+const CACHE_NAME = 'pro-trainer-elite-v20-movement-photos-complete';
 const ASSETS = [
   './',
   './index.html',
@@ -10,7 +10,7 @@ const ASSETS = [
   './js/program-data.js?v=11',
   './js/mission-records.js?v=2',
   './js/mission-dashboard.js?v=3',
-  './js/movement-photos.js?v=1',
+  './js/movement-photos.js?v=2',
   './js/coach.js?v=2',
   './assets/diagrams/placeholder.svg'
 ];

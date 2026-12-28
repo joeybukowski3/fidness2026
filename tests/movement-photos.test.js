@@ -25,9 +25,9 @@ test('existing uploaded photos are selected ahead of default artwork', () => {
   assert.match(html, /const imgSrc = customImg \|\| movementPhoto\?\.src/);
   assert.match(html, /fetchDiagramFromCloud\(exId\)/);
   assert.match(html, /delete state\.customDiagrams\[exId\]/);
-  assert.match(html, /js\/movement-photos\.js\?v=1/);
+  assert.match(html, /js\/movement-photos\.js\?v=2/);
 });
-test('every registered workout title has a built-in movement photo', () => {
+test('every registered and legacy workout title has a built-in movement photo', () => {
   const context = vm.createContext({});
   vm.runInContext('window = globalThis;', context);
   for (const file of ['weight-loss-program', 'performance-program', 'program-data']) {
@@ -37,7 +37,7 @@ test('every registered workout title has a built-in movement photo', () => {
   const end = html.indexOf('\nconst {', start);
   const legacy = vm.runInContext(html.slice(start,end) + '\nWORKOUTS;', context);
   const programData = context.buildProgramData(legacy);
-  const workoutLists = Object.values(programData.PROGRAM_TEMPLATES).flatMap(t=>Object.values(t.weeks).flatMap(w=>Object.values(w)));
+  const workoutLists = [...Object.values(legacy), ...Object.values(programData.PROGRAM_TEMPLATES).flatMap(t=>Object.values(t.weeks).flatMap(w=>Object.values(w)))];
   const names = new Set(workoutLists.flatMap(rows=>rows.map(e=>e.exercise).filter(Boolean)));
   const missing=[...names].filter(name=>!movement.get(name));
   assert.deepEqual(missing, [], 'Missing photos: ' + missing.join(', '));
