@@ -21,7 +21,7 @@ if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(regs => Promise.all(regs.map(reg => reg.unregister()))),
       caches.keys().then(keys => Promise.all(keys.map(key => caches.delete(key))))
     ]).finally(() => {
-      navigator.serviceWorker.register('./sw.js?v=7').then(reg => {
+      navigator.serviceWorker.register('./sw.js?v=8').then(reg => {
         console.log('SW Registered!', reg);
       }).catch(err => {
         console.log('SW Reg Failed:', err);
@@ -501,6 +501,8 @@ body{padding-bottom:104px}
 .detail-tab.active{border-color:var(--accent);color:var(--accent)}
 .diagram-stage{background:radial-gradient(circle at 30% 20%,rgba(90,245,200,0.16),transparent 50%),var(--bg3);border:1px solid var(--border);border-radius:14px;padding:0.8rem}
 .diagram-stage img,.diagram-stage svg{display:block;width:100%;height:220px;object-fit:contain;border-radius:10px;background:#0f1018}
+.diagram-stage img.movement-photo{height:auto;max-height:340px;aspect-ratio:4/5;object-fit:contain;margin-inline:auto}
+.movement-caption{padding:0.6rem 0.25rem 0;color:var(--text2);font-size:0.82rem;text-align:center}
 .muscle-legend{display:flex;gap:0.8rem;font-size:0.72rem;color:var(--text2);margin-top:0.6rem}
 .legend-dot{display:inline-block;width:9px;height:9px;border-radius:999px;margin-right:0.25rem}
 .upload-row{display:flex;gap:0.5rem;margin-top:0.7rem}
@@ -663,8 +665,9 @@ body{padding-bottom:104px}
 <script src="js/program-data.js?v=11"></script>
 <script src="js/mission-records.js?v=2"></script>
 <script src="js/mission-dashboard.js?v=3"></script>
+<script src="js/movement-photos.js?v=1"></script>
 <script>
-const APP_VERSION = 'v2026.12.02-clean-workout-sessions';
+const APP_VERSION = 'v2026.12.28-movement-photos';
 // ============ WORKOUT DATA ============
 const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday','Weight Log'];
 const WORKOUTS = {
@@ -2117,7 +2120,9 @@ async function openExerciseDetail(day, idx, week = state.week, programId = getAc
     }
   }
 
-  const imgSrc = customImg || `assets/diagrams/${exId}-1.png`;
+  // A user's uploaded photo always wins over the built-in movement guide.
+  const movementPhoto = window.FidnessMovementPhotos?.get(exName);
+  const imgSrc = customImg || movementPhoto?.src;
 
   const history = getWorkoutHistory().filter(h => h.exercise === exName);
   const groupedByDate = {};
@@ -2203,12 +2208,9 @@ async function openExerciseDetail(day, idx, week = state.week, programId = getAc
         <button class="detail-tab active" id="movementTab" onclick="toggleDetailGuide('movement')">Movement</button>
         <button class="detail-tab" id="musclesTab" onclick="toggleDetailGuide('muscles')">Muscles</button>
       </div>
-      <div class="diagram-stage" id="movementGuide" style="${customImg ? '' : ''}">
-        ${customImg ? `<img id="detailImg" src="${imgSrc}" alt="${exName}" onerror="this.onerror=null; this.src='assets/diagrams/placeholder.svg';">` : `<div id="detailImg">${animatedSvg}</div>`}
-        <div class="muscle-legend">
-          <span><i class="legend-dot" style="background:var(--accent)"></i>Primary</span>
-          <span><i class="legend-dot" style="background:var(--accent2)"></i>Secondary</span>
-        </div>
+      <div class="diagram-stage" id="movementGuide">
+        ${imgSrc ? `<img id="detailImg" class="${customImg ? '' : 'movement-photo'}" src="${imgSrc}" alt="${String(exName).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')} — two-step movement guide" onerror="this.onerror=null; this.src='assets/diagrams/placeholder.svg';">` : `<div id="detailImg">${animatedSvg}</div>`}
+        ${!customImg && movementPhoto?.caption ? `<div class="movement-caption">${movementPhoto.caption}</div>` : ''}
       </div>
       <div class="diagram-stage" id="muscleGuide" style="display:none">
         <img src="assets/diagrams/${exId}-1.png" alt="${exName} muscles" onerror="this.onerror=null; this.src='assets/diagrams/placeholder.svg';">
