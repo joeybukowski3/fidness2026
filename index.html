@@ -17,15 +17,10 @@
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    Promise.all([
-      navigator.serviceWorker.getRegistrations().then(regs => Promise.all(regs.map(reg => reg.unregister()))),
-      caches.keys().then(keys => Promise.all(keys.map(key => caches.delete(key))))
-    ]).finally(() => {
-      navigator.serviceWorker.register('./sw.js?v=9').then(reg => {
-        console.log('SW Registered!', reg);
-      }).catch(err => {
-        console.log('SW Reg Failed:', err);
-      });
+    // Versioned service workers update their own caches; do not remove the
+    // offline app shell while a device is trying to reconnect.
+    navigator.serviceWorker.register('./sw.js?v=10').then(reg => reg.update().catch(() => {})).catch(err => {
+      console.warn('SW registration failed:', err);
     });
   });
 }
@@ -135,7 +130,7 @@ if ('serviceWorker' in navigator) {
     <option value="1">W1</option><option value="2">W2</option><option value="3">W3</option>
     <option value="4">W4</option><option value="5">W5</option><option value="6">W6</option>
   </select>
-  <button style="background:var(--bg3); color:var(--text); padding:0.35rem; border:1px solid var(--border); font-size:1rem; display:flex; align-items:center; justify-content:center; width:36px; height:36px;" onclick="pullFromCloud();" title="Force Cloud Pull">&#9729;</button>
+  <button style="background:var(--bg3); color:var(--text); padding:0.35rem; border:1px solid var(--border); font-size:1rem; display:flex; align-items:center; justify-content:center; width:36px; height:36px;" onclick="retryCloudSync();" title="Retry Cloud Sync">&#9729;</button>
   <span id="syncIndicator" class="sync-status sync-off" style="font-size:0.6rem; cursor:pointer;" onclick="handleSyncIndicatorClick()">Offline</span>
   <button class="dark-toggle" id="darkToggle" onclick="toggleDark()" title="Toggle Dark Mode" style="width:32px; height:32px; font-size:0.9rem;">&#9790;</button>
 </div>
@@ -659,15 +654,15 @@ body{padding-bottom:104px}
   <div class="set-sheet-card" id="setSheetCard"></div>
 </div>
 
-<script src="js/state-schema.js?v=3"></script>
+<script src="js/state-schema.js?v=4"></script>
 <script src="js/performance-program.js?v=1"></script>
 <script src="js/weight-loss-program.js?v=3"></script>
 <script src="js/program-data.js?v=12"></script>
 <script src="js/mission-records.js?v=2"></script>
 <script src="js/mission-dashboard.js?v=3"></script>
-<script src="js/movement-photos.js?v=2"></script>
+<script src="js/movement-photos.js?v=3"></script>
 <script>
-const APP_VERSION = 'v2026.12.28-recovery-schedule';
+const APP_VERSION = 'v2026.12.29-sync-safety';
 // ============ WORKOUT DATA ============
 const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday','Weight Log'];
 const WORKOUTS = {
@@ -1112,35 +1107,65 @@ let state = migrateRuntimeState(FidnessStateSchema.safeParseState(localStorage.g
     }
   }
 
+  // A failed read must not authorize an automatic write. Keep a durable marker
+  // for pending device changes; never clear it until the same snapshot syncs.
+  const SYNC_MARKER_KEY = 'wt_sync_pending_v1';
+  let syncReady = false;
+  let syncRevision = 0;
+  let syncInFlight = false;
+  let syncIssue = '';
+  let confirmedDiagramData = new Map();
+  function readSyncMarker() {
+    try {
+      const marker = JSON.parse(localStorage.getItem(SYNC_MARKER_KEY) || '{}');
+      if (marker.key === currentSyncKey) return marker;
+    } catch {}
+    return {key:currentSyncKey, pending:false, cloudUpdatedAt:null};
+  }
+  let syncMarker = readSyncMarker();
+  function writeSyncMarker() {
+    try { localStorage.setItem(SYNC_MARKER_KEY, JSON.stringify(syncMarker)); }
+    catch (error) { console.warn('Unable to store sync marker', error); }
+  }
+  function syncError(message) {
+    syncIssue = message || 'Cloud connection unavailable. Your device data is kept.';
+    console.warn('Sync issue:', syncIssue);
+    showSyncIndicator('error');
+  }
+  function applyCloudState(incoming) {
+    state = migrateRuntimeState(FidnessStateSchema.mergeCloudPhotos(state, incoming));
+    try { localStorage.setItem('wt_state', JSON.stringify(state)); }
+    catch (error) { console.warn('Unable to persist downloaded state', error); }
+    renderCurrentView();
+    updateWeekHeader();
+    renderTabs();
+  }
+
   async function initSupabase() {
-    if (currentSyncKey) {
-      updateSyncUI();
-      await pullFromCloud();
-      subscribeToChanges();
-    }
+    if (!currentSyncKey) return;
+    updateSyncUI();
+    await pullFromCloud();
+    subscribeToChanges();
   }
 
   function subscribeToChanges() {
     if (syncChannel) syncChannel.unsubscribe();
-    
+    const key = currentSyncKey;
+    if (!key) return;
     syncChannel = _sb.channel('state-changes')
-      .on('postgres_changes', { 
-        event: 'UPDATE', 
-        schema: 'public', 
-        table: 'sync_data', 
-        filter: `sync_key=eq.${currentSyncKey}` 
+      .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'sync_data', filter: `sync_key=eq.${key}`
       }, payload => {
-        if (payload.new && payload.new.state) {
-          // Update local state and re-render only if cloud data is newer
-          state = migrateRuntimeState(payload.new.state);
-          localStorage.setItem('wt_state', JSON.stringify(state));
-          renderCurrentView();
-          updateWeekHeader();
-          renderTabs();
-          showSyncIndicator('success');
-        }
-      })
-      .subscribe();
+        if (key !== currentSyncKey || !syncReady || syncMarker.pending || syncInFlight) return;
+        if (!payload.new?.state) return;
+        const timestamp = payload.new.updated_at || null;
+        if (timestamp && syncMarker.cloudUpdatedAt && Date.parse(timestamp) <= Date.parse(syncMarker.cloudUpdatedAt)) return;
+        applyCloudState(payload.new.state);
+        syncMarker.cloudUpdatedAt = timestamp;
+        writeSyncMarker();
+        syncIssue = '';
+        showSyncIndicator('success');
+      }).subscribe();
   }
 
   let syncIndicatorTimeout = null;
@@ -1149,145 +1174,165 @@ let state = migrateRuntimeState(FidnessStateSchema.safeParseState(localStorage.g
     const indicator = document.getElementById('syncIndicator');
     if (!indicator) return;
     const originalText = currentSyncKey ? currentSyncKey.split('_')[0].toUpperCase() : 'OFFLINE';
-    
     clearTimeout(syncIndicatorTimeout);
-
+    indicator.title = syncIssue || 'Cloud sync status';
+    const detail = document.getElementById('syncIssueText');
+    if (detail) detail.textContent = syncIssue || (syncMarker.pending ? 'Device changes waiting to sync.' : 'No sync error reported.');
+    indicator.style.opacity = '1';
     if (type === 'syncing') {
-      indicator.innerText = "Syncing...";
-      indicator.style.opacity = "0.7";
-      indicator.style.color = "var(--amber)";
-      // Safety timeout: if sync hangs, reset UI after 10s
+      indicator.innerText = 'Syncing...';
+      indicator.style.color = 'var(--amber)';
       syncIndicatorTimeout = setTimeout(() => {
-        indicator.innerText = "Retry Sync";
-        indicator.style.color = "var(--red)";
+        indicator.innerText = 'Retry Sync';
+        indicator.style.color = 'var(--amber)';
       }, 10000);
     } else if (type === 'success') {
-      indicator.innerText = "Updated!";
-      indicator.style.color = "var(--accent)";
-      indicator.style.opacity = "1";
+      indicator.innerText = 'Updated!';
+      indicator.style.color = 'var(--accent)';
       syncIndicatorTimeout = setTimeout(() => {
         indicator.innerText = originalText;
-        indicator.style.color = "";
+        indicator.style.color = '';
       }, 2000);
     } else if (type === 'error') {
-      indicator.innerText = "Sync Error";
-      indicator.style.color = "var(--red)";
-      indicator.style.opacity = "1";
-      syncIndicatorTimeout = setTimeout(() => {
-        indicator.innerText = originalText;
-        indicator.style.color = "";
-      }, 3000);
+      indicator.innerText = 'Retry Sync';
+      indicator.style.color = 'var(--red)';
     }
   }
 
-  async function pullFromCloud() {
-    if (!currentSyncKey) return;
+  async function pullFromCloud(interactive = false) {
+    const key = currentSyncKey;
+    if (!key || syncInFlight) return false;
+    syncReady = false;
     showSyncIndicator('syncing');
-    const { data, error } = await _sb
-      .from('sync_data')
-      .select('state')
-      .eq('sync_key', currentSyncKey)
-      .single();
-    
-    if (data && data.state) {
-      state = migrateRuntimeState(data.state);
-      localStorage.setItem('wt_state', JSON.stringify(state));
-      renderCurrentView();
-      updateWeekHeader();
-      renderTabs();
+    try {
+      const { data, error } = await _sb.from('sync_data').select('state,updated_at').eq('sync_key', key).maybeSingle();
+      if (key !== currentSyncKey) return false;
+      if (error) { syncError(error.message); return false; }
+      const timestamp = data?.updated_at || null;
+      // Also detect records left unsynced by a pre-safety app version.
+      if (!syncMarker.pending && data?.state && !syncMarker.cloudUpdatedAt &&
+          FidnessStateSchema.hasUnsharedRecords(state, data.state)) {
+        syncMarker.pending = true;
+        writeSyncMarker();
+      }
+      if (syncMarker.pending && data?.state && (!syncMarker.cloudUpdatedAt ||
+          Date.parse(timestamp) !== Date.parse(syncMarker.cloudUpdatedAt))) {
+        if (!interactive || !confirm('Your device has unsynced changes and the cloud copy may differ. Keep this device’s data and retry uploading it? Cancel keeps both copies unchanged.')) {
+          syncError('Unsynced device changes; tap Retry Sync to review.'); return false;
+        }
+        // Explicitly authorized when the two versions may disagree.
+      }
+      if (!syncMarker.pending && data?.state) applyCloudState(data.state);
+      syncMarker.cloudUpdatedAt = timestamp;
+      writeSyncMarker();
+      syncReady = true;
+      syncIssue = '';
+      if (syncMarker.pending) return await pushToCloud();
       showSyncIndicator('success');
-    } else if (error) {
-      console.error("Pull failed:", error);
-      showSyncIndicator('error');
+      return true;
+    } catch (error) {
+      if (key === currentSyncKey) syncError(error.message || 'Connection unavailable');
+      return false;
     }
+  }
+
+  async function retryCloudSync() {
+    if (!currentSyncKey) { openAuth(); return; }
+    if (syncIssue) console.info('Retrying cloud sync:', syncIssue);
+    await pullFromCloud(true);
   }
 
   async function pushToCloud() {
-    if (!currentSyncKey) return;
+    const key = currentSyncKey;
+    if (!key || !syncReady || syncInFlight) return false;
+    syncInFlight = true;
+    const revision = syncRevision;
+    const snapshot = FidnessStateSchema.safeParseState(state);
     showSyncIndicator('syncing');
-    
+    let success = false;
     try {
-      const { error } = await _sb
-        .from('sync_data')
-        .upsert({ 
-          sync_key: currentSyncKey, 
-          state: FidnessStateSchema.toSyncableState(state), // Excludes local-only journal text
-          updated_at: new Date().toISOString() 
-        });
-
-      if (error) {
-        console.error('Cloud Push Error Details:', error.message, error.hint, error.details);
-        showSyncIndicator('error');
-        // Tell the user exactly what's wrong once
-        if (!window._lastSyncError) {
-          alert("Sync Error: " + error.message + "\nCheck console for details.");
-          window._lastSyncError = true;
-        }
-      } else {
-        showSyncIndicator('success');
-        window._lastSyncError = false;
+      // Confirm older/custom images in the dedicated table first, then remove
+      // confirmed copies from the workout-state request. Default photos are
+      // static assets and never need to be synced.
+      const photos = Object.entries(snapshot.customDiagrams || {}).filter(([,photo]) => typeof photo === 'string' && photo);
+      for (let i=0; i<photos.length; i+=3) {
+        await Promise.all(photos.slice(i,i+3).map(async ([id,photo]) => {
+          if (currentSyncKey !== key || state.customDiagrams?.[id] !== photo || confirmedDiagramData.get(id) === photo) return;
+          await uploadDiagramToCloud(id,photo,key);
+        }));
       }
-    } catch (e) {
-      console.error('Push failed connection:', e);
-      showSyncIndicator('error');
+      if (key !== currentSyncKey) return false;
+      if (syncRevision !== revision) { success = true; return false; }
+      const confirmed = photos.filter(([id,photo]) => confirmedDiagramData.get(id) === photo).map(([id]) => id);
+      const updatedAt = new Date().toISOString();
+      const { error } = await _sb.from('sync_data').upsert({
+        sync_key: key,
+        state: FidnessStateSchema.toSyncableState(snapshot,{confirmedDiagramIds:confirmed}),
+        updated_at: updatedAt
+      }, {onConflict:'sync_key'});
+      if (key !== currentSyncKey) return false;
+      if (error) { syncReady = false; syncError(error.message); return false; }
+      syncMarker.cloudUpdatedAt = updatedAt;
+      if (syncRevision === revision) syncMarker.pending = false;
+      writeSyncMarker();
+      syncIssue = '';
+      showSyncIndicator('success');
+      success = true;
+      return true;
+    } catch (error) {
+      if (key === currentSyncKey) { syncReady = false; syncError(error.message || 'Connection unavailable'); }
+      return false;
+    } finally {
+      syncInFlight = false;
+      if (success && key === currentSyncKey && syncMarker.pending) {
+        clearTimeout(saveTimeout);
+        saveTimeout = setTimeout(pushToCloud, 500);
+      }
     }
   }
 
-  async function uploadDiagramToCloud(exId, base64) {
-    if (!currentSyncKey) return;
-    console.log("Uploading diagram for:", exId);
+  async function uploadDiagramToCloud(exId, base64, key = currentSyncKey) {
+    if (!key || key !== currentSyncKey) return false;
     try {
-      const { error } = await _sb
-        .from('user_diagrams')
-        .upsert({ 
-          sync_key: currentSyncKey, 
-          ex_id: exId,
-          image_data: base64,
-          updated_at: new Date().toISOString() 
-        }, { onConflict: 'sync_key,ex_id' });
-      
-      if (error) {
-        console.error('Diagram Upload Error:', error.message, error.details, error.hint);
-        alert("Image too large for cloud. Try a smaller or simpler photo.");
-      } else {
-        console.log("Diagram uploaded successfully:", exId);
-      }
-    } catch (e) {
-      console.error('Diagram upload failed connection:', e);
+      const { error } = await _sb.from('user_diagrams').upsert({
+        sync_key:key, ex_id:exId, image_data:base64, updated_at:new Date().toISOString()
+      }, {onConflict:'sync_key,ex_id'});
+      if (error) { console.warn('Diagram upload failed:', error.message); return false; }
+      if (key === currentSyncKey && state.customDiagrams?.[exId] === base64) confirmedDiagramData.set(exId,base64);
+      return true;
+    } catch (error) {
+      console.warn('Diagram upload failed:', error);
+      return false;
     }
   }
 
   async function fetchDiagramFromCloud(exId) {
-    if (!currentSyncKey) return null;
-    const { data, error } = await _sb
-      .from('user_diagrams')
-      .select('image_data')
-      .eq('sync_key', currentSyncKey)
-      .eq('ex_id', exId)
-      .single();
-    return data ? data.image_data : null;
+    const key = currentSyncKey;
+    if (!key) return null;
+    try {
+      const {data,error} = await _sb.from('user_diagrams').select('image_data').eq('sync_key',key).eq('ex_id',exId).maybeSingle();
+      if (error || key !== currentSyncKey || !data?.image_data) return null;
+      confirmedDiagramData.set(exId,data.image_data);
+      return data.image_data;
+    } catch { return null; }
   }
 
-  function save() { 
-    try {
-      localStorage.setItem('wt_state', JSON.stringify(state)); 
-    } catch (e) {
-      console.warn("Local storage full, relying on cloud sync.");
-      showSyncIndicator('error');
-      
-      // Cleanup attempt for older, potentially larger keys
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith('custom_diagram_')) {
-          localStorage.removeItem(key);
-        }
-      }
+  function save() {
+    try { localStorage.setItem('wt_state', JSON.stringify(state)); }
+    catch (error) {
+      console.warn('Device storage unavailable:', error);
+      syncError('Device storage is full or unavailable. Keep the app open until cloud sync succeeds.');
     }
     if (currentSyncKey) {
+      syncRevision++;
+      syncMarker.pending = true;
+      writeSyncMarker();
       clearTimeout(saveTimeout);
-      saveTimeout = setTimeout(pushToCloud, 2000);
+      if (syncReady) saveTimeout = setTimeout(pushToCloud,2000);
     }
   }
+
+  window.addEventListener('online', () => { if (currentSyncKey && syncMarker.pending) pullFromCloud(); });
 
   function compressImage(base64, maxWidth = 1200) {
     return new Promise((resolve) => {
@@ -1331,9 +1376,11 @@ let state = migrateRuntimeState(FidnessStateSchema.safeParseState(localStorage.g
     // Check if data exists in cloud
     const { data, error } = await _sb
       .from('sync_data')
-      .select('state')
+      .select('state,updated_at')
       .eq('sync_key', key)
-      .single();
+      .maybeSingle();
+
+    if (error) { alert('Unable to connect to cloud sync: ' + error.message + '\nYour device data has not been changed.'); return; }
 
     if (data) {
       const choice = confirm("Cloud data found for this PIN!\n\nOK: Load Cloud Data (Overwrites this device)\nCancel: Use Local Data (Overwrites Cloud)");
@@ -1345,6 +1392,10 @@ let state = migrateRuntimeState(FidnessStateSchema.safeParseState(localStorage.g
     
     currentSyncKey = key;
     localStorage.setItem('wt_sync_key', key);
+    confirmedDiagramData = new Map();
+    syncMarker = {key, pending:true, cloudUpdatedAt:data?.updated_at || null};
+    writeSyncMarker();
+    syncReady = true;
     await pushToCloud();
     subscribeToChanges(); // Start listening after login
     updateSyncUI();
@@ -1354,6 +1405,10 @@ let state = migrateRuntimeState(FidnessStateSchema.safeParseState(localStorage.g
 
   function signOut() {
     if (!confirm('Stop syncing on this device?')) return;
+    clearTimeout(saveTimeout);
+    if (syncChannel) syncChannel.unsubscribe();
+    syncReady = false;
+    confirmedDiagramData.clear();
     currentSyncKey = null;
     localStorage.removeItem('wt_sync_key');
     updateSyncUI();
@@ -2122,7 +2177,7 @@ async function openExerciseDetail(day, idx, week = state.week, programId = getAc
     customImg = await fetchDiagramFromCloud(exId);
     if (customImg) {
       state.customDiagrams[exId] = customImg;
-      localStorage.setItem('wt_state', JSON.stringify(state));
+      try { localStorage.setItem('wt_state', JSON.stringify(state)); } catch (error) { console.warn('Photo is available in memory but could not be cached.',error); }
     }
   }
 
@@ -2276,8 +2331,7 @@ function triggerDiagramUpload(exId) {
         state.customDiagrams[exId] = compressed;
         save(); // Sync progress
 
-        // Parallel upload to dedicated image table
-        uploadDiagramToCloud(exId, compressed);
+        // The queued sync confirms the image before omitting it from state.
 
         const img = document.getElementById('detailImg');
         if (img) img.src = compressed;
@@ -2303,6 +2357,7 @@ async function removeDiagramFromCloud(exId) {
 function removeCustomDiagram(exId, day, idx) {
   if (!confirm('Reset to default diagram?')) return;
   if (state.customDiagrams) delete state.customDiagrams[exId];
+  confirmedDiagramData.delete(exId);
   save();
   removeDiagramFromCloud(exId);
   openExerciseDetail(day, idx);
@@ -3430,6 +3485,7 @@ function handleSyncIndicatorClick() {
 
 function openSettings() {
   document.getElementById('settingDark').checked = !!state.dark;
+  document.getElementById('syncIssueText').textContent = syncIssue || (syncMarker.pending ? 'Device changes waiting to sync.' : 'No sync error reported.');
   document.getElementById('settingsModal').classList.add('active');
 }
 
@@ -3482,6 +3538,7 @@ if (state.dark) document.getElementById('darkToggle').innerHTML = '&#9728;';
       <span class="setting-label">Dark Mode</span>
       <input type="checkbox" class="setting-toggle" id="settingDark" onchange="saveDarkSetting()">
     </div>
+    <div class="setting-row" style="align-items:flex-start;flex-direction:column;gap:0.5rem"><span class="setting-label">Cloud sync</span><span id="syncIssueText" style="font-size:0.78rem;overflow-wrap:anywhere;color:var(--text2)" role="status"></span><button class="reset-btn" style="width:100%;text-align:center" onclick="retryCloudSync()">Retry Sync</button></div>
     <button class="reset-btn" style="margin-top:1rem;width:100%;text-align:center;" onclick="closeSettings()">Close</button>
   </div>
 </div>

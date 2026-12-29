@@ -245,8 +245,33 @@
     return output;
   }
 
-  function toSyncableState(input) {
-    return stripPrivateWellness(safeParseState(input));
+  function toSyncableState(input, options = {}) {
+    const output = stripPrivateWellness(safeParseState(input));
+    // Only omit images that have been confirmed in the dedicated image table.
+    // Unconfirmed legacy photos stay in the state payload as a fallback.
+    if (output.customDiagrams && Array.isArray(options.confirmedDiagramIds)) {
+      for (const id of options.confirmedDiagramIds) delete output.customDiagrams[id];
+      if (!Object.keys(output.customDiagrams).length) delete output.customDiagrams;
+    }
+    return output;
+  }
+
+  function mergeCloudPhotos(local, cloud) {
+    const incoming = safeParseState(cloud);
+    incoming.customDiagrams = { ...(local?.customDiagrams || {}), ...(incoming.customDiagrams || {}) };
+    return incoming;
+  }
+
+  function hasUnsharedRecords(local, cloud) {
+    const left = local || {}, right = cloud || {};
+    for (const key of ['history','weightLog']) {
+      const remote = new Set((Array.isArray(right[key]) ? right[key] : []).map(x => JSON.stringify(x)));
+      if ((Array.isArray(left[key]) ? left[key] : []).some(x => !remote.has(JSON.stringify(x)))) return true;
+    }
+    for (const key of ['missionRecords','activityRecords','setRecords','metricRecords']) {
+      if (Object.keys(left[key] || {}).some(id => !Object.prototype.hasOwnProperty.call(right[key] || {}, id))) return true;
+    }
+    return false;
   }
 
   return {
@@ -264,6 +289,8 @@
     migrateState,
     markProgramSelected,
     recoverUnavailableProgramSelection,
-    toSyncableState
+    toSyncableState,
+    mergeCloudPhotos,
+    hasUnsharedRecords
   };
 });

@@ -1,16 +1,16 @@
-const CACHE_NAME = 'pro-trainer-elite-v21-recovery-schedule';
+const CACHE_NAME = 'pro-trainer-elite-v22-sync-safety';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json?v=7',
   './css/mission-dashboard.css?v=2',
-  './js/state-schema.js?v=3',
+  './js/state-schema.js?v=4',
   './js/performance-program.js?v=1',
   './js/weight-loss-program.js?v=3',
   './js/program-data.js?v=12',
   './js/mission-records.js?v=2',
   './js/mission-dashboard.js?v=3',
-  './js/movement-photos.js?v=2',
+  './js/movement-photos.js?v=3',
   './js/coach.js?v=2',
   './assets/diagrams/placeholder.svg'
 ];
@@ -27,7 +27,7 @@ self.addEventListener('activate', event => {
     Promise.all([
       self.clients.claim(),
       caches.keys().then(keys => Promise.all(
-        keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))
+        keys.filter(key => key.startsWith('pro-trainer-elite-') && key !== CACHE_NAME).map(key => caches.delete(key))
       ))
     ])
   );

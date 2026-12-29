@@ -210,3 +210,21 @@ test('invalid serialized state safely becomes a fresh state', () => {
   const result = schema.migrateState('{broken', { now: NOW });
   assert.equal(result.state.programId, schema.DEFAULT_PROGRAM_ID);
 });
+
+test('cloud payload omits only separately confirmed custom photos', () => {
+  const original = {customDiagrams:{a:'saved-photo',b:'unconfirmed-photo'}, history:[{date:'2026-12-29'}]};
+  const result = schema.toSyncableState(original,{confirmedDiagramIds:['a']});
+  assert.deepEqual(result.customDiagrams,{b:'unconfirmed-photo'});
+  assert.deepEqual(result.history,original.history);
+  assert.equal(original.customDiagrams.a,'saved-photo');
+});
+
+test('cloud state without image data retains locally cached photos', () => {
+  assert.deepEqual(schema.mergeCloudPhotos({customDiagrams:{a:'local-photo'}},{customDiagrams:{b:'remote-photo'}}).customDiagrams,{a:'local-photo',b:'remote-photo'});
+});
+
+test('unsynced historical and mission records are detected', () => {
+  assert.equal(schema.hasUnsharedRecords({history:[{date:'2026-12-29'}]},{history:[]}),true);
+  assert.equal(schema.hasUnsharedRecords({missionRecords:{local:{done:true}}},{missionRecords:{}}),true);
+  assert.equal(schema.hasUnsharedRecords({history:[{date:'2026-12-29'}]},{history:[{date:'2026-12-29'}]}),false);
+});

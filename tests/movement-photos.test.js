@@ -25,7 +25,7 @@ test('existing uploaded photos are selected ahead of default artwork', () => {
   assert.match(html, /const imgSrc = customImg \|\| movementPhoto\?\.src/);
   assert.match(html, /fetchDiagramFromCloud\(exId\)/);
   assert.match(html, /delete state\.customDiagrams\[exId\]/);
-  assert.match(html, /js\/movement-photos\.js\?v=2/);
+  assert.match(html, /js\/movement-photos\.js\?v=3/);
 });
 test('every registered and legacy workout title has a built-in movement photo', () => {
   const context = vm.createContext({});
@@ -67,4 +67,10 @@ test('movement detail renders the default, preserves local and synced custom pho
   syncKey=null; name='Unlisted custom workout';
   await build()('Monday',0);
   assert.match(nodes.detailContent.innerHTML,/Movement animation/);
+});
+
+test('date-specific recovery exercises all have movement photos', () => {
+  const weightLoss = require('../js/weight-loss-program.js');
+  const rows = weightLoss.toLegacyWorkout('Tuesday',5,'2026-12-29');
+  assert.deepEqual(rows.filter(row => !movement.get(row.exercise)).map(row => row.exercise), []);
 });

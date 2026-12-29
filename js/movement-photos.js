@@ -6,6 +6,11 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function() {
   'use strict';
   const photos = Object.freeze({
+  "flat-treadmill-walk": "standing-walk",
+  "straight-leg-raise": "straight-leg-raise",
+  "quadriceps-set": "quadriceps-set",
+  "side-lying-quadriceps-stretch": "side-lying-quadriceps-stretch",
+  "seated-shin-stretch": "seated-shin-stretch",
   "doorway-chest-stretch": "doorway-chest-stretch",
   "standing-chest-stretch": "doorway-chest-stretch",
   "chest-stretch": "doorway-chest-stretch",
