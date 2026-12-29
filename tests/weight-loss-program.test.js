@@ -114,3 +114,27 @@ test('recomposition weekend missions are optional and warm-ups offer distance ch
  for(const day of ['Saturday','Sunday']){const m=weightLoss.getMission(day);assert.equal(m.required,false);assert.ok(m.phases.length>0);assert.ok(m.phases.flatMap(p=>p.activities).every(a=>a.required===false));}
  for(const day of weightLoss.PROGRAM.requiredWeekdays){const a=weightLoss.getMission(day).phases.flatMap(p=>p.activities).find(a=>a.title==='Incline Treadmill Warm-Up');assert.deepEqual(a.distanceOptions,[0.25,0.5,1]);assert.ok([0.25,0.5,1].includes(a.defaultDistance));}
 });
+
+test('December 29 recovery is date-scoped and projected into the logger', () => {
+  const date='2026-12-29';
+  for(const week of [1,5,6,7]){
+    const mission=weightLoss.getMission('Tuesday',week,date);
+    const rows=weightLoss.toLegacyWorkout('Tuesday',week,date);
+    assert.equal(mission.variation,'Recovery');
+    assert.equal(rows.length,13);
+    assert.equal(rows.find(x=>x.exerciseId==='seated-hamstring-curl').sets,'3');
+    assert.equal(rows.find(x=>x.exerciseId==='recovery-quad-set').sets,'2');
+    assert.ok(!rows.some(x=>['leg-press','low-step-up','incline-warmup'].includes(x.exerciseId)));
+    assert.deepEqual(weightLoss.getMission('Tuesday',week,'2027-01-05'),weightLoss.getMission('Tuesday',week));
+    assert.deepEqual(weightLoss.getMission('Monday',week,date),weightLoss.getMission('Monday',week));
+  }
+  const r=registry();
+  assert.equal(r.getProgramMission(weightLoss.PROGRAM_ID,'Tuesday',5,date).variation,'Recovery');
+  const html=fs.readFileSync('index.html','utf8');
+  const source=html.slice(html.indexOf('function getWorkoutsForDay('),html.indexOf('function getExerciseForDayIndex('));
+  let localDate=date;
+  const get=new Function('state','DEFAULT_PROGRAM_ID','FidnessWeightLossProgram','getViewDateISO','getProgramWeekData','WORKOUTS',source+'\nreturn getWorkoutsForDay;')({programId:weightLoss.PROGRAM_ID,week:5},weightLoss.PROGRAM_ID,weightLoss,()=>localDate,()=>({Tuesday:weightLoss.toLegacyWorkout('Tuesday',5)}),{});
+  assert.equal(get('Tuesday')[0].exercise,'Flat Treadmill Walk');
+  localDate='2027-01-05';
+  assert.ok(get('Tuesday').some(x=>x.exerciseId==='leg-press'));
+});

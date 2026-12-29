@@ -96,7 +96,58 @@
       ['warmup','Stretch + Incline Warm-Up',warm('sun',0.5,10,false)],['core','Easy Core',[lift('sun','dead-bug','Dead Bug',2,'10/side',30,'Bodyweight','Core'),lift('sun','bird-dog','Bird Dog',2,'10/side',30,'Bodyweight','Core'),lift('sun','side-plank','Side Plank',2,'30 sec/side',30,'Bodyweight','Core'),lift('sun','pallof-press','Pallof Press',2,'10/side',30,'Cable','Core')]],['mobility','Mobility Circuit', [['90-90-hip-rotations','90/90 Hip Rotations',2,'8/side'],['hip-flexor-stretch','Hip Flexor Stretch',2,'30 sec/side'],['hamstring-stretch','Hamstring Stretch',2,'30 sec/side'],['figure-four-glute-stretch','Figure-4 Glute Stretch',2,'30 sec/side'],['thoracic-open-books','Thoracic Open Books',1,'10/side'],['knee-to-wall-ankle-rocks','Knee-to-Wall Ankle Rocks',1,'10/side'],['butterfly-stretch','Seated Butterfly Stretch',1,'60 sec']].map(x=>mob('sun',...x))],['finish','Cooldown',[breathing('sun')]]],false)
   };
   const PROGRAM = {id:PROGRAM_ID,name:'Body Recomposition + Strength & Mobility',type:'ongoing',ongoing:true,reviewIntervalWeeks:6,requiredWeekdays:weekdays,missions,goals:[{id:'goal-weight-loss',name:'Maintain 195–200 lb while improving body composition'},{id:'goal-biceps',name:'Chest, biceps and triceps development'},{id:'goal-core',name:'Core strength'},{id:'goal-mobility',name:'Full-body flexibility and mobility'}]};
-  function getMission(day,week=1) {
+
+  // One-day recovery plan. Keep the recurring six-week cycle unchanged.
+  const RECOVERY_DATE = '2026-12-29';
+  function getRecoveryMission(week) {
+    const day='tue';
+    const safe=' Keep effort easy and movement pain-free; stop rather than push through increasing tightness or pain.';
+    const recoveryCardio=(id,title,equipment,notes)=>({
+      ...cardio(day,id,title,5,notes), equipment, notes:notes+safe,
+      substitutions:[], metrics:['time','speed','distance']
+    });
+    const recoveryLift=(id,title,sets,reps,equipment,notes,rest=60)=>({
+      ...lift(day,id,title,sets,reps,rest,equipment,'Strength',notes+safe),
+      targetRir:{default:'4-5'}
+    });
+    const stretch=(id,title,hold,notes)=>({
+      ...mob(day,id,title,2,hold), notes:notes+safe, durationMinutes:2.5
+    });
+    const value=mission('Tuesday','Lower Body + Knee Recovery & Mobility',[
+      ['warmup','Easy Warm-Up (10 min)',[
+        recoveryCardio('recovery-flat-walk','Flat Treadmill Walk','Treadmill','Walk easily at 0% incline for 5 minutes.'),
+        recoveryCardio('recovery-bike','Stationary Bike','Stationary Bike','5 minutes at low resistance; skip if uncomfortable.')
+      ]],
+      ['strength','Light Lower-Body Strength',[
+        recoveryLift('seated-hamstring-curl','Seated Hamstring Curl',3,'12','Machine','Light resistance, slow controlled movement.'),
+        recoveryLift('dumbbell-romanian-deadlift','Dumbbell Romanian Deadlift',3,'12','Dumbbells','Light dumbbells; hinge at hips with a soft knee bend.'),
+        recoveryLift('hip-abduction-machine','Hip Abduction Machine',2,'15','Machine','Use light resistance.'),
+        recoveryLift('glute-bridge','Glute Bridge',3,'12','Bodyweight','Pause 2 seconds at the top; no added load.',45),
+        recoveryLift('machine-calf-raise','Standing Calf Raise',2,'15','Bodyweight','Hold support; bodyweight only, skip if uncomfortable.',45)
+      ]],
+      ['stability','Knee Stability',[
+        recoveryLift('recovery-straight-leg-raise','Straight-Leg Raise',2,'10/side','Bodyweight','Lie on your back, bend the other leg, tighten the thigh and raise the straight leg gently; hold 3 seconds.',30),
+        recoveryLift('recovery-quad-set','Quadriceps Set',2,'10/side','Bodyweight','Place a rolled towel under the knee; gently tighten thigh and press down for 5 seconds.',30)
+      ]],
+      ['mobility','Gentle Stretching & Mobility',[
+        stretch('recovery-quad-stretch','Side-Lying Quadriceps Stretch','20 sec/side','Lie on your side; gently bring heel toward buttocks only as far as comfortable.'),
+        stretch('hamstring-stretch','Hamstring Stretch','30 sec/side','Sit with heel on floor, hinge gently at hips.'),
+        stretch('calf-stretch','Standing Calf Stretch','30 sec/side','Hands on wall, rear heel down and leg comfortably straight.'),
+        stretch('recovery-shin-stretch','Seated Shin Stretch','20 sec/side','Sit and gently point toes away from shin; no forced range.')
+      ]]
+    ]);
+    value.programId=PROGRAM_ID;
+    value.programWeek=Math.max(1,parseInt(week,10)||1);
+    value.cycleWeek=(value.programWeek-1)%6+1;
+    value.variation='Recovery';
+    value.description='One-time recovery workout for December 29. Allow approximately 50–60 minutes; keep loads light and prioritize mobility.';
+    value.progressTarget='Recovery session only: no weight increases, hard sets or forced range. Rest as needed.';
+    value.safetyNote='Avoid heavy leg press, squats, weighted knee extensions, lunges, stairs and steep incline. Stop any exercise that causes pain, swelling, locking or instability; seek clinical assessment if symptoms persist or worsen.';
+    value.phases.forEach(p=>p.activities.forEach(a=>{a.durationMinutes=activityBudgetMinutes(a);}));
+    return value;
+  }
+  function getMission(day,week=1,localDate=null) {
+    if (day==='Tuesday' && localDate===RECOVERY_DATE) return getRecoveryMission(week);
     if (!missions[day]) return null;
     const value = JSON.parse(JSON.stringify(missions[day]));
     value.programId=PROGRAM_ID; value.programWeek=Math.max(1,parseInt(week,10)||1); value.cycleWeek=(value.programWeek-1)%6+1; value.variation='Standard';
@@ -112,9 +163,9 @@
     value.phases.forEach(p => p.activities.forEach(a => { a.durationMinutes = activityBudgetMinutes(a); }));
     return value;
   }
-  function toLegacyWorkout(day,week=1) {
-    const m=getMission(day,week); if(!m)return [];
+  function toLegacyWorkout(day,week=1,localDate=null) {
+    const m=getMission(day,week,localDate); if(!m)return [];
     return m.phases.flatMap(p=>p.activities.map(a=>({id:a.id,activityId:a.id,exerciseId:a.exerciseId,activityType:a.type,phaseId:p.id,phase:p.id.endsWith('-warmup')?'Pre-Workout Stretch':'Main Workout',exercise:a.title,sets:String(a.sets||1),reps:a.distanceOptions? '0.25 / 0.5 / 1 mile (default '+a.defaultDistance+' mi)':a.reps||`${a.durationMinutes} min`,rest:a.restSeconds||0,tempo:a.tempo||'Steady',notes:a.notes+((a.substitutions||[]).length?' SUB: '+a.substitutions.join(' or '):''),equipment:a.equipment,category:a.category,targetRir:a.targetRir||null,required:a.required!==false,budgetMinutes:a.durationMinutes})));
   }
-  return {PROGRAM_ID,REVIEW_INTERVAL_WEEKS,PROGRAM,getMission,toLegacyWorkout};
+  return {PROGRAM_ID,REVIEW_INTERVAL_WEEKS,PROGRAM,RECOVERY_DATE,getMission,toLegacyWorkout};
 });

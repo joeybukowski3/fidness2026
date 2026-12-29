@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pro-trainer-elite-v20-movement-photos-complete';
+const CACHE_NAME = 'pro-trainer-elite-v21-recovery-schedule';
 const ASSETS = [
   './',
   './index.html',
@@ -6,8 +6,8 @@ const ASSETS = [
   './css/mission-dashboard.css?v=2',
   './js/state-schema.js?v=3',
   './js/performance-program.js?v=1',
-  './js/weight-loss-program.js?v=2',
-  './js/program-data.js?v=11',
+  './js/weight-loss-program.js?v=3',
+  './js/program-data.js?v=12',
   './js/mission-records.js?v=2',
   './js/mission-dashboard.js?v=3',
   './js/movement-photos.js?v=2',

@@ -532,7 +532,7 @@ window.buildProgramData = function buildProgramData(legacyWorkouts) {
     PROGRAM_TEMPLATES,
     PROGRAM_MISSIONS: performance.PROGRAM.missions,
     getPerformanceMission: performance.getMission,
-    getProgramMission: (id, day, week) => id === weightLoss.PROGRAM_ID ? weightLoss.getMission(day, week) : id === performance.PROGRAM_ID ? performance.getMission(day, week) : null,
+    getProgramMission: (id, day, week, localDate) => id === weightLoss.PROGRAM_ID ? weightLoss.getMission(day, week, localDate) : id === performance.PROGRAM_ID ? performance.getMission(day, week) : null,
     resolveProgramById
   };
 };
